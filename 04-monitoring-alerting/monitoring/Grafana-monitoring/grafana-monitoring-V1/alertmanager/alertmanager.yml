@@ -1,13 +1,27 @@
-# Alertlar qayerga ketishini belgilash
 route:
-  receiver: default
-  group_by: [alertname]
+  receiver: p2                  # boshqasiga tushmagan alertlar
+  group_by: [alertname, priority]
   repeat_interval: 4h
+  routes:
+    - matchers: ['priority="P1"']
+      receiver: p1
+      group_wait: 10s
+      repeat_interval: 1h
+    - matchers: ['priority="P3"']
+      receiver: p3
+      repeat_interval: 24h
 
-# Alertlar qabul qilinadigan joylar (Telegram, Email va h.k)
 receivers:
-  - name: default
+  - name: p1
     telegram_configs:
-      - bot_token: '${BOT_TOKEN}'
+      - &tg                     # sozlamani eslab qolamiz
+        bot_token: '${BOT_TOKEN}'
         chat_id: ${CHAT_ID}
         message_thread_id: ${THREAD_ID}
+  - name: p2
+    telegram_configs:
+      - *tg                     # yuqoridagining nusxasi
+  - name: p3
+    telegram_configs:
+      - <<: *tg
+        disable_notifications: true   # ovozsiz

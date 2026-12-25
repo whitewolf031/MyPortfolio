@@ -24,8 +24,21 @@ services:
   alertmanager:
     <<: *common
     image: prom/alertmanager:v0.27.0
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      CHAT_ID: ${CHAT_ID}
+      THREAD_ID: ${THREAD_ID:-}
     volumes:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        sed -e "s|[$$]{BOT_TOKEN}|$$BOT_TOKEN|g" \
+            -e "s|[$$]{CHAT_ID}|$$CHAT_ID|g" \
+            -e "s|[$$]{THREAD_ID}|$$THREAD_ID|g" \
+            /etc/alertmanager/alertmanager.yml > /tmp/am.yml
+        [ -n "$$THREAD_ID" ] || sed -i '/message_thread_id/d' /tmp/am.yml
+        exec /bin/alertmanager --config.file=/tmp/am.yml --storage.path=/alertmanager
 
   node_exporter:
     image: prom/node-exporter:v1.8.2
