@@ -1,30 +1,52 @@
+x-common: &common
+  restart: unless-stopped
+  networks: [monitoring]
+
+x-host: &host
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
 services:
   prometheus:
+    <<: [*common, *host]
     image: prom/prometheus:v2.55.1
-    restart: unless-stopped
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/targets:/etc/prometheus/targets:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
       - prometheus_data:/prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=30d
-    networks: [monitoring]
     ports:
       - "127.0.0.1:9090:9090"
 
-  nginx_exporter:
-    image: nginx/nginx-prometheus-exporter:1.3.0
+  alertmanager:
+    <<: *common
+    image: prom/alertmanager:v0.27.0
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+
+  node_exporter:
+    image: prom/node-exporter:v1.8.2
     restart: unless-stopped
+    network_mode: host
+    pid: host
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=172.17.0.1:9100   # faqat docker ichidan ko'rinadi
+    volumes:
+      - /:/host:ro,rslave
+
+  nginx_exporter:
+    <<: [*common, *host]
+    image: nginx/nginx-prometheus-exporter:1.3.0
     command:
       - --nginx.scrape-uri=http://host.docker.internal:8081/stub_status
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks: [monitoring]
 
   cadvisor:
+    <<: *common
     image: ghcr.io/google/cadvisor:0.61.1
-    restart: unless-stopped
     privileged: true
     devices:
       - /dev/kmsg
@@ -37,46 +59,47 @@ services:
       - /var/lib/docker/:/var/lib/docker:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /run/containerd:/run/containerd:ro
-    networks: [monitoring]
 
   blackbox:
+    <<: *common
     image: prom/blackbox-exporter:v0.25.0
-    restart: unless-stopped
-    networks: [monitoring]
 
   loki:
+    <<: *common
     image: grafana/loki:3.3.2
-    restart: unless-stopped
     command: -config.file=/etc/loki/loki.yml
     volumes:
       - ./loki/loki.yml:/etc/loki/loki.yml:ro
       - loki_data:/loki
-    networks: [monitoring]
 
   alloy:
+    <<: *common
     image: grafana/alloy:v1.5.1
-    restart: unless-stopped
+    hostname: ${SERVER_NAME:-server}
     command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - alloy_data:/var/lib/alloy/data
-    networks: [monitoring]
 
   postgres_exporter:
+    <<: [*common, *host]
     image: prometheuscommunity/postgres-exporter:v0.15.0
-    restart: unless-stopped
     environment:
       DATA_SOURCE_NAME: "postgresql://monitor:${PG_MONITOR_PASSWORD}@host.docker.internal:5432/postgres?sslmode=disable"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks: [monitoring]
+
+  redis_exporter:
+    <<: [*common, *host]
+    image: oliver006/redis_exporter:v1.66.0
+    environment:
+      REDIS_ADDR: redis://host.docker.internal:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
 
   grafana:
+    <<: *common
     image: grafana/grafana:11.3.0
-    restart: unless-stopped
     ports:
-      - "127.0.0.1:3005:3000"   # faqat serverning o'zidan ochiladi
+      - "127.0.0.1:3005:3000"
     environment:
       GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
@@ -84,7 +107,8 @@ services:
       GF_SERVER_ROOT_URL: ${GF_SERVER_ROOT_URL}
     volumes:
       - grafana_data:/var/lib/grafana
-    networks: [monitoring]
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
 
 volumes:
   prometheus_data:
