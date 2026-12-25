@@ -1,0 +1,13 @@
+# Alertlar qayerga ketishini belgilash
+route:
+  receiver: default
+  group_by: [alertname]
+  repeat_interval: 4h
+
+# Alertlar qabul qilinadigan joylar (Telegram, Email va h.k)
+receivers:
+  - name: default
+    telegram_configs:
+      - bot_token: '${BOT_TOKEN}'
+        chat_id: ${CHAT_ID}
+        message_thread_id: ${THREAD_ID}

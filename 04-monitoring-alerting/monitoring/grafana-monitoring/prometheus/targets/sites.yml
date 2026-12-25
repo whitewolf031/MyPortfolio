@@ -1,9 +1,9 @@
 - targets:
-    - https://falakio.uz
     - https://api.imkon24.falakio.uz
     - https://api.sardorbek-ergashev.falakio.uz
     - https://grafana.falakio.uz
     - https://imkon24.falakio.uz
+    - https://talant24.falakio.uz
     - https://sardorbek-ergashev.falakio.uz
   labels:
     env: prod
